@@ -121,8 +121,13 @@ and statements hang off organization and property.
 ### Uploaded operating statements (Phase 3)
 
 ```
-upload (server action) ──► Storage: documents/<org>/statements/<uuid>.<ext> (private bucket, org-scoped RLS)
-   │                       documents row: name, type, size, SHA-256 (duplicate files rejected)
+prepare (server action) ── checks role, form, file name and size; picks documents/<org>/statements/<uuid>.<ext>
+   ▼
+browser ──► Storage, with the user's own session (private bucket; storage RLS: documents.write in that org).
+   │        The file never passes through the app server, so hosting request limits do not apply.
+   ▼
+finalize (server action) ── reads the stored file back: size, content signature, SHA-256 duplicate check;
+   │                        removes it on any failure; documents + statement rows in one transaction
    ▼
 extract ── PDF: sent as a document block · XLSX/XLS/CSV: converted to numbered text on the server,
    │        e-mails, phone and ID numbers removed first · Claude returns JSON validated against a zod schema

@@ -50,12 +50,9 @@ const nextConfig: NextConfig = {
   devIndicators: { position: "bottom-right" },
   partialPrefetching: true,
   poweredByHeader: false,
-  // Operating statement uploads (limit 8 MB per file) are posted to a server
-  // action; the default request limit is 1 MB. Kept below the proxy's 10 MB
-  // body buffer so the request is never truncated.
-  experimental: {
-    serverActions: { bodySizeLimit: "9mb" },
-  },
+  // Server actions keep Next.js's default 1 MB request limit: statement files
+  // are uploaded from the browser straight to Supabase Storage, not through
+  // the app server (see ai-analysis/actions.ts).
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

@@ -63,3 +63,76 @@ test("upload a statement, extract it, see validation issues, delete it", async (
   await expect(page.getByText("Page not found")).toBeVisible();
   errors.expectNone();
 });
+
+/** A fictional CSV of about `mb` megabytes, unique per run so it is never a duplicate. */
+function bigCsv(mb: number): Buffer {
+  const lines = [`Fictional large test statement ${Date.now()},,`, "Account,Description,Amount"];
+  let size = 0;
+  for (let i = 0; size < mb * 1024 * 1024; i += 1) {
+    const line = `${4000 + (i % 900)},Fictional test line ${i} for upload size check,${(i % 97) * 13.25}`;
+    lines.push(line);
+    size += line.length + 1;
+  }
+  return Buffer.from(lines.join("\n"), "utf8");
+}
+
+async function fillUploadForm(page: Page) {
+  await page.locator('select[name="property_id"]').selectOption({ label: "Copperline Lofts (CPL-BNA)" });
+  await page.locator('select[name="statement_type"]').selectOption("monthly");
+  await page.locator('input[name="period"]').fill("2026-10");
+  await page.locator('select[name="basis"]').selectOption("actual");
+}
+
+test("a file larger than hosting request limits goes straight to storage, downloads intact, and is deleted", async ({ page }) => {
+  const errors = watchErrors(page);
+  const name = `fictional-large-upload-${Date.now()}.csv`;
+  const body = bigCsv(6); // above Vercel's 4.5 MB request and response limits
+  const appOrigin = new URL(test.info().project.use.baseURL ?? "http://localhost:3100").origin;
+
+  // Record the size of every request the page sends to the app server.
+  let largestToApp = 0;
+  let storageUpload = false;
+  page.on("request", (req) => {
+    const size = req.postDataBuffer()?.length ?? 0;
+    if (req.url().startsWith(appOrigin)) largestToApp = Math.max(largestToApp, size);
+    if (/\/storage\/v1\/object\/documents\//.test(req.url()) && req.method() === "POST") storageUpload = true;
+  });
+
+  await gotoReady(page, "/ai-analysis");
+  await fillUploadForm(page);
+  await page.locator('input[name="file"]').setInputFiles({ name, mimeType: "text/csv", buffer: body });
+  await page.getByRole("button", { name: "Upload statement" }).click();
+  await page.waitForURL(/\/ai-analysis\/[0-9a-f-]{36}/, NAV);
+
+  expect(storageUpload, "the file was uploaded to Supabase Storage").toBe(true);
+  expect(largestToApp, "no request to the app server carried the file").toBeLessThan(64 * 1024);
+
+  // The original file downloads intact through a short-lived storage link.
+  const href = await page.getByRole("link", { name: "Original file" }).getAttribute("href");
+  expect(href).toMatch(/^\/api\/documents\/[0-9a-f-]{36}$/);
+  const api = page.context().request; // shares the signed-in session
+  const hop = await api.get(href!, { maxRedirects: 0 });
+  expect(hop.status()).toBe(303);
+  expect(hop.headers()["location"]).toMatch(/\/storage\/v1\/object\/sign\/documents\//);
+  const file = await api.get(hop.headers()["location"]!);
+  expect(file.status()).toBe(200);
+  expect(file.headers()["content-disposition"] ?? "").toContain("attachment");
+  expect((await file.body()).equals(body)).toBe(true);
+
+  await deleteOpenStatement(page);
+  errors.expectNone();
+});
+
+test("a file over the 8 MB limit is refused before anything is uploaded", async ({ page }) => {
+  let storageUpload = false;
+  page.on("request", (req) => {
+    if (/\/storage\/v1\/object\/documents\//.test(req.url()) && req.method() === "POST") storageUpload = true;
+  });
+  await gotoReady(page, "/ai-analysis");
+  await fillUploadForm(page);
+  await page.locator('input[name="file"]').setInputFiles({ name: "fictional-too-large.csv", mimeType: "text/csv", buffer: bigCsv(9) });
+  await page.getByRole("button", { name: "Upload statement" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "The file is too large. The limit is 8 MB." })).toBeVisible();
+  expect(storageUpload).toBe(false);
+  await expect(page).toHaveURL(/\/ai-analysis$/);
+});

@@ -2,7 +2,36 @@
 
 import { useId, useState } from "react";
 import { ActionForm, FieldGrid, SelectField, TextField } from "@/components/forms/form-kit";
-import { uploadStatement } from "../actions";
+import { fail, type ActionResult } from "@/lib/actions/result";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { finalizeStatementUpload, prepareStatementUpload } from "../actions";
+
+/**
+ * The file goes from the browser straight to Supabase Storage under the
+ * signed-in user's session (storage policies decide), never through the app
+ * server, so the hosting platform's request-size cap does not apply. The
+ * server checks the form before the upload and the stored file after it.
+ */
+async function uploadViaStorage(prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const file = formData.get("file");
+  formData.delete("file");
+  if (!(file instanceof File) || file.size === 0) return fail("Choose a statement file.", { file: "Choose a PDF, Excel or CSV file." });
+  formData.set("file_name", file.name);
+  formData.set("file_size", String(file.size));
+
+  const prepared = await prepareStatementUpload(prev, formData);
+  if (!prepared.ok || !prepared.upload) return prepared;
+
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return fail("Storage is not configured.");
+  const { error } = await supabase.storage
+    .from("documents")
+    .upload(prepared.upload.path, file, { contentType: prepared.upload.contentType, upsert: false });
+  if (error) return fail(`The file could not be uploaded: ${error.message}. Check your connection and try again.`);
+
+  formData.set("storage_path", prepared.upload.path);
+  return finalizeStatementUpload(prev, formData);
+}
 
 interface PropertyOption {
   id: string;
@@ -13,13 +42,13 @@ interface PropertyOption {
 
 const CLASS_LABEL: Record<string, string> = { multifamily: "Multifamily", retail: "Retail", office: "Office" };
 
-/** Upload with the identification the workflow needs; the file is checked and stored on the server. */
+/** Upload with the identification the workflow needs; the stored file is checked on the server. */
 export function UploadForm({ properties, defaultMonth }: { properties: PropertyOption[]; defaultMonth: string }) {
   const [propertyId, setPropertyId] = useState("");
   const [assetClass, setAssetClass] = useState("");
   const fileId = useId();
   return (
-    <ActionForm action={uploadStatement} submitLabel="Upload statement">
+    <ActionForm action={uploadViaStorage} submitLabel="Upload statement" pendingLabel="Uploading…">
       <div className="space-y-1.5">
         <label htmlFor={`${fileId}-p`} className="text-[12.5px] font-medium text-navy-800">Property<span className="text-danger" aria-hidden> *</span></label>
         <select

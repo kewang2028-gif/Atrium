@@ -177,7 +177,7 @@ All tests use fictional data only.
 | --- | --- | --- |
 | Unit | `npm test` | Finance library against a hand-computed dataset (`tests/finance/audit-dataset.ts`: one multifamily, one retail and one office property, with a missing month, contra revenue, capital below NOI, a draft budget that must be ignored, and same-store comparison); paging, search and sort; validation; the statement pipeline on the five fixture files |
 | Database | `npm run db:verify` | Every migration and the seed on PGlite; RLS for every role; property-manager scoping; cross-organization isolation; delete guards; transactional functions roll back on error; the audit dataset loaded through the real views gives the hand-computed totals |
-| End-to-end | `npm run test:e2e` | Sign-in, sign-out, wrong password, change password, reset by email (Mailpit), security headers, health check; access per role (property manager, viewer, owner); every section loads without errors; global search, skip link, server-side paging, search and sort; statement upload → fixture extraction → validation blocks approval → delete; no horizontal overflow on a phone; axe-core WCAG 2.1 AA scan of every main page |
+| End-to-end | `npm run test:e2e` | Sign-in, sign-out, wrong password, change password, reset by email (Mailpit), security headers, health check; access per role (property manager, viewer, owner); every section loads without errors; global search, skip link, server-side paging, search and sort; statement upload → fixture extraction → validation blocks approval → delete; a 6 MB upload goes straight to storage and downloads intact, a 9 MB one is refused; no horizontal overflow on a phone; axe-core WCAG 2.1 AA scan of every main page |
 
 End-to-end tests need the local stack (`npx supabase start`), the seed, and
 `STATEMENT_FIXTURE_REPLAY=1` in `.env.local`. They start the dev server on
@@ -244,10 +244,10 @@ before they finish.
    application does not use one.
 3. Deploy a **Preview** first and run the smoke test below against it, then
    promote to Production.
-4. Uploads: statements are limited to 8 MB; server actions accept up to 9 MB
-   (`next.config.ts`). Vercel's request-body limit for functions is 4.5 MB, so
-   **on Vercel, uploads above about 4.5 MB are rejected** until uploads move
-   to direct-to-Storage signed URLs (see TASKS.md).
+4. Uploads and downloads do not pass through Vercel: the browser uploads
+   statements (up to 8 MB) straight to Supabase Storage, and downloads use a
+   60-second Supabase link. Vercel's 4.5 MB request and response limits
+   therefore do not apply.
 
 ### 3. Smoke test after each deployment
 

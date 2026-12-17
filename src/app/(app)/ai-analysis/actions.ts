@@ -44,39 +44,84 @@ const uploadSchema = z.object({
   basis: z.enum(["actual", "budget"], { error: "Choose actual or budget." }),
 });
 
-export async function uploadStatement(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+/**
+ * Uploads go straight from the browser to Supabase Storage, so the file never
+ * passes through this server. Hosting platforms cap request bodies (Vercel:
+ * 4.5 MB), which would otherwise cap statement size. The flow:
+ *
+ *   1. prepareStatementUpload: checks the user, form and file name/size, and
+ *      picks the storage path (inside the user's organization folder).
+ *   2. The browser uploads the file to that path with the user's own session;
+ *      storage policies allow it only with documents.write in that
+ *      organization, and an object without a document row is visible only to
+ *      the user who uploaded it.
+ *   3. finalizeStatementUpload: reads the stored file back, checks size,
+ *      contents and duplicates exactly as before, then registers it. A file
+ *      that fails any check is removed.
+ */
+export type PrepareUploadResult = ActionResult & { upload?: { path: string; contentType: string } };
+
+const TOO_LARGE = `The file is too large. The limit is ${MAX_STATEMENT_BYTES / 1024 / 1024} MB.`;
+const STORAGE_PATH = /^[0-9a-f-]{36}\/statements\/[0-9a-f-]{36}\.(pdf|xlsx|xls|csv)$/;
+
+async function uploadPreconditions(formData: FormData) {
   const ctx = await authorize("statements.write");
-  if (isFailure(ctx)) return ctx;
-  if (!hasPermission(ctx, "documents.write")) return fail(`Your role (${ctx.session.active.roleName}) cannot upload documents.`);
+  if (isFailure(ctx)) return { error: ctx };
+  if (!hasPermission(ctx, "documents.write")) return { error: fail(`Your role (${ctx.session.active.roleName}) cannot upload documents.`) };
   const parsed = parseForm(uploadSchema, formData);
-  if ("ok" in parsed) return fail(Object.values(parsed.fieldErrors ?? {}).join(" ") || "Check the form.", parsed.fieldErrors);
-
-  const file = formData.get("file");
-  if (!(file instanceof File) || file.size === 0) return fail("Choose a statement file.", { file: "Choose a PDF, Excel or CSV file." });
-  const ext = fileExtension(file.name);
+  if ("ok" in parsed) return { error: fail(Object.values(parsed.fieldErrors ?? {}).join(" ") || "Check the form.", parsed.fieldErrors) };
+  const fileName = String(formData.get("file_name") ?? "").trim();
+  if (!fileName) return { error: fail("Choose a statement file.", { file: "Choose a PDF, Excel or CSV file." }) };
+  const ext = fileExtension(fileName);
   const accepted = ACCEPTED_TYPES[ext];
-  if (!accepted) return fail("Unsupported file type.", { file: "Use a .pdf, .xlsx, .xls or .csv file." });
-  if (file.size > MAX_STATEMENT_BYTES) return fail("The file is too large.", { file: `The limit is ${MAX_STATEMENT_BYTES / 1024 / 1024} MB.` });
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (!sniffMatches(ext, bytes)) return fail("The file's contents do not match its extension.", { file: `This does not look like a valid .${ext} file.` });
-
+  if (!accepted) return { error: fail("Unsupported file type.", { file: "Use a .pdf, .xlsx, .xls or .csv file." }) };
   const { data: property, error: propError } = await ctx.supabase
-    .from("properties").select("id, name, asset_class").eq("organization_id", ctx.orgId).eq("id", parsed.property_id).maybeSingle();
-  if (propError || !property) return fail("Choose a property from your organization.", { property_id: "Property not found." });
+    .from("properties").select("id").eq("organization_id", ctx.orgId).eq("id", parsed.property_id).maybeSingle();
+  if (propError || !property) return { error: fail("Choose a property from your organization.", { property_id: "Property not found." }) };
+  return { ctx, parsed, fileName, ext, accepted };
+}
+
+export async function prepareStatementUpload(_prev: ActionResult, formData: FormData): Promise<PrepareUploadResult> {
+  const pre = await uploadPreconditions(formData);
+  if (pre.error) return pre.error;
+  const size = Number(formData.get("file_size"));
+  if (!Number.isFinite(size) || size <= 0) return fail("Choose a statement file.", { file: "The file is empty." });
+  if (size > MAX_STATEMENT_BYTES) return fail(TOO_LARGE, { file: TOO_LARGE });
+  return {
+    ok: true, message: null, nonce: Date.now(),
+    upload: { path: `${pre.ctx.orgId}/statements/${randomUUID()}.${pre.ext}`, contentType: pre.accepted.mime },
+  };
+}
+
+export async function finalizeStatementUpload(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const pre = await uploadPreconditions(formData);
+  if (pre.error) return pre.error;
+  const { ctx, parsed, fileName, ext, accepted } = pre;
+  const path = String(formData.get("storage_path") ?? "");
+  if (!STORAGE_PATH.test(path) || !path.startsWith(`${ctx.orgId}/`) || !path.endsWith(`.${ext}`)) {
+    return fail("The upload could not be matched to your organization. Upload the file again.");
+  }
+  const storage = ctx.supabase.storage.from("documents");
+  const discard = async () => { await storage.remove([path]); };
+
+  const { data: blob, error: dlError } = await storage.download(path);
+  if (dlError || !blob) return fail("The uploaded file could not be found. Upload it again.");
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (bytes.length === 0) { await discard(); return fail("Choose a statement file.", { file: "The file is empty." }); }
+  if (bytes.length > MAX_STATEMENT_BYTES) { await discard(); return fail(TOO_LARGE, { file: TOO_LARGE }); }
+  if (!sniffMatches(ext, bytes)) { await discard(); return fail("The file's contents do not match its extension.", { file: `This does not look like a valid .${ext} file.` }); }
 
   const checksum = createHash("sha256").update(bytes).digest("hex");
   const { data: dup } = await ctx.supabase
     .from("documents").select("id, file_name, created_at, operating_statements(id, status)")
     .eq("organization_id", ctx.orgId).eq("document_type", "operating_statement").eq("checksum_sha256", checksum).maybeSingle();
   if (dup) {
+    await discard();
     const st = (dup.operating_statements as Array<{ id: string; status: string }> | null)?.[0];
     return fail(`This exact file was already uploaded (${dup.file_name}, ${String(dup.created_at).slice(0, 10)})${st ? ` and its statement is ${st.status}` : ""}. Open the existing statement instead of uploading it again.`);
   }
 
-  const safeName = file.name.replace(/[^\w.\- ()]+/g, "_").slice(0, 180);
-  const path = `${ctx.orgId}/statements/${randomUUID()}.${ext}`;
-  const upload = await ctx.supabase.storage.from("documents").upload(path, bytes, { contentType: accepted.mime, upsert: false });
-  if (upload.error) return fail(`The file could not be stored: ${upload.error.message}`);
+  const safeName = fileName.replace(/[^\w.\- ()]+/g, "_").slice(0, 180);
 
   // The document row and statement row are written in one transaction. If
   // that fails, the uploader removes the stored file (they alone can reach a

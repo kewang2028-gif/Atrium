@@ -2,11 +2,16 @@ import { getSession } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
- * Streams a stored document to a signed-in user. The document row is read as
- * that user, so Row Level Security decides access (documents.read in the
- * document's organization); storage policies check the same permission again
- * when the file is downloaded. A 404 does not reveal whether a file exists.
+ * Sends a signed-in user to a stored document. The document row is read as
+ * that user, so Row Level Security decides access (documents.read for the
+ * document's property); storage policies check the same permission again when
+ * the download link is created. The file itself is served by Supabase Storage
+ * through a link that expires after 60 seconds, so it never passes through the
+ * app server (hosting platforms cap response size; Vercel: 4.5 MB).
+ * A 404 does not reveal whether a file exists.
  */
+const LINK_SECONDS = 60;
+
 export async function GET(_request: Request, ctx: RouteContext<"/api/documents/[id]">) {
   const { id } = await ctx.params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("Not found", { status: 404 });
@@ -23,16 +28,14 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/documents/[
     .maybeSingle();
   if (!doc) return new Response("Not found", { status: 404 });
 
-  const { data: blob, error } = await supabase.storage.from(String(doc.storage_bucket)).download(String(doc.storage_path));
-  if (error || !blob) return new Response("Not found", { status: 404 });
-
   const name = String(doc.file_name).replace(/[^\w.\- ()]+/g, "_");
-  return new Response(blob.stream(), {
-    headers: {
-      "Content-Type": String(doc.mime_type || "application/octet-stream"),
-      "Content-Disposition": `attachment; filename="${name}"`,
-      "Cache-Control": "private, no-store",
-      "X-Content-Type-Options": "nosniff",
-    },
+  const { data, error } = await supabase.storage
+    .from(String(doc.storage_bucket))
+    .createSignedUrl(String(doc.storage_path), LINK_SECONDS, { download: name });
+  if (error || !data?.signedUrl) return new Response("Not found", { status: 404 });
+
+  return new Response(null, {
+    status: 303,
+    headers: { Location: data.signedUrl, "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" },
   });
 }

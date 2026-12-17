@@ -80,7 +80,8 @@
 - [x] **UX and accessibility:** axe-core WCAG 2.1 AA scan clean on every main page (fixed: warning and gold text contrast, accessible names of the search, scope and account buttons); table columns hide by the table's width, so tables fit beside the sidebar at 1024 px; a search box that reverted to page 1 after paging (found by the tests) fixed
 - [x] **Tests (Dec 16 2026, all executed and passing):** `npm run check` (typecheck, lint, 67 unit tests, 200 database checks, production build); 41 end-to-end tests (auth, access per role, navigation, paging, statement workflow, phone layout, accessibility) in Microsoft Edge. Fixed in the tests themselves: the change-password test could end before its restore finished (it matched the earlier success message), leaving a demo account with a temporary password; it now reloads and proves the restore by signing in
 - [x] **Operations:** deployment runbook for Vercel and Supabase, monitoring, `npm run backup` (database + files + checksums) and `npm run backup:verify` (restore into a scratch database; passed locally), recovery procedures (README)
-- [ ] **Git:** `winget install Git.Git` needs an administrator prompt, which was cancelled; install Git, then `git init` (no remote) and a first commit with the owner's approval
+- [x] **Git:** repository initialized, first commit `66527e5` (local placeholder author)
+- [x] **Uploads without the hosting size limit** (Dec 17 2026): the browser uploads statements straight to Supabase Storage and the server checks the stored file; downloads redirect to a 60-second Storage link. Server actions back to the 1 MB default. Tested: a 6 MB file uploads with no request to the app server above 64 KB and downloads byte-for-byte; a 9 MB file is refused before anything is uploaded
 - [ ] **Deployment** to Vercel and a hosted Supabase project: needs the owner's approval, accounts and secrets
 - [ ] **Live Claude API run** (from Phase 3)
 
@@ -90,12 +91,11 @@
 2. Rent charges and receivables posting from leases (currently seeded or manual).
 3. Reporting and exports (investor reports, CSV/XLSX).
 4. Persisted notifications.
-5. Uploads straight to Storage with signed URLs (removes the 4.5 MB Vercel body limit).
 
 ## Known issues and limitations
 
 - **Smart App Control blocks Next.js's native compiler on this machine** (since Dec 16 2026). Dev and build therefore run on webpack with the WebAssembly compiler through `scripts/next.mjs` (README, "Compiler: why webpack and WebAssembly"). Pages compile more slowly on first visit than with Turbopack, and the workaround relies on `NEXT_TEST_WASM_DIR`, which Next.js marks unstable: recheck on upgrade.
-- **On Vercel, uploads above about 4.5 MB fail** (platform request-body limit), although the app allows 8 MB. Locally and on other hosts 8 MB works.
+- **An upload abandoned mid-way** (browser closed after the file reached storage but before it was checked) leaves the file in storage with no document row. Only its uploader can see it; there is no automatic clean-up yet.
 - **"Page not found" is served with HTTP 200** for records that do not exist or are outside the user's access, because the page has already started streaming (Next.js with `cacheComponents`). The content is the not-found page and no data is shown.
 - **Server-side lists still read all of the user's rows** for that list from the database on each request and page in the server; fine at the tested scale (36,000 leases), but database-side paging would be needed for much larger organizations.
 - **Monthly reporting view** takes 0.3–0.5 s at 300 properties × 24 months (aggregation over 194,400 ledger rows); a materialized summary would be needed well beyond that.
