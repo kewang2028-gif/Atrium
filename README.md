@@ -259,6 +259,42 @@ before they finish.
    `Strict-Transport-Security` (production builds only) and
    `X-Frame-Options: DENY`.
 
+### Demo on a hosted project
+
+The current test deployment (`https://atrium-two-eta.vercel.app`, Supabase
+project `txbdaxwvlcayirptdxsj`) holds **only the fictional Harborline
+organization**. It was set up from the command line as follows:
+
+1. **Schema:** `npx supabase db push --remote --yes` (all migrations).
+2. **Demo people, locked:** `npx supabase db query --remote --yes -f
+   scripts/hosted/demo-users-locked.sql`. This creates the seven fictional
+   users that the sample data refers to, each with a random password nobody
+   knows and a permanent ban, so **none of them can sign in online**. Never
+   load `supabase/seeds/01_demo_users.sql` into a hosted project.
+3. **Sample organization:** `supabase/seeds/02_sample_data.sql` is too large
+   for one `db query` request (HTTP 413), so it was split at statement
+   boundaries into pieces under 500 KB, each loaded in its own transaction
+   with `app.skip_audit` on. (`psql` against the project's connection string
+   loads it in one go instead.)
+4. **Real sign-ins:** create the user in the Supabase dashboard (Authentication
+   › Users › Add user, auto-confirm), then add an `organization_members` row
+   with the system `owner` role (or a narrower one) for organization
+   `5a010000-0000-4000-8000-000000000001`.
+5. **Auth settings:** `supabase/config.toml` has a `[remotes.production]` block
+   (site URL, redirect URL, email confirmations, storage limit), applied with
+   `npx supabase config push --yes`. Sign-up off and the password rules were
+   set in the dashboard.
+6. **Vercel:** `npx vercel link --project atrium`; `NEXT_PUBLIC_SUPABASE_URL`,
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_SITE_URL` added
+   with `vercel env add … --environment production`; deployed with
+   `npx vercel deploy --prod` from a clean `git archive` of `HEAD`, so only
+   committed files are uploaded. The project is not yet connected to GitHub,
+   so pushing does not deploy by itself.
+
+The address is reachable by anyone who has it, but public sign-up is off: only
+accounts added in the dashboard can sign in. The Supabase Free plan pauses a
+project after a week without activity and keeps no daily backups.
+
 ### Monitoring
 
 - **Uptime:** point an uptime monitor at `/api/health` (no sign-in, returns no

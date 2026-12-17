@@ -69,7 +69,7 @@
 - The approval panel said there were no ledger conflicts before lines were reviewed; it now says conflicts are checked once every line is reviewed.
 - The comparison step showed "No comparison data" (and later "Done") before extraction; budget values in the line dialog were unlabelled posting-sign values.
 
-## Phase 4: Integration, security, testing and deployment readiness (complete; not deployed)
+## Phase 4: Integration, security, testing and deployment readiness (complete; test deployment online)
 
 - [x] **Access:** property managers limited to the properties they manage (`roles.property_scope`), in RLS for every property-linked table, view and stored file; the app explains the narrower view. Delete guards for records in use
 - [x] **Integrity:** multi-step writes moved into transactional database functions (lease + units, budget + lines, vendor + properties, statement register / re-extract / delete); missing foreign-key indexes added. Migration `20261218000100`
@@ -82,7 +82,8 @@
 - [x] **Operations:** deployment runbook for Vercel and Supabase, monitoring, `npm run backup` (database + files + checksums) and `npm run backup:verify` (restore into a scratch database; passed locally), recovery procedures (README)
 - [x] **Git:** repository initialized, first commit `66527e5` (local placeholder author)
 - [x] **Uploads without the hosting size limit** (Dec 17 2026): the browser uploads statements straight to Supabase Storage and the server checks the stored file; downloads redirect to a 60-second Storage link. Server actions back to the 1 MB default. Tested: a 6 MB file uploads with no request to the app server above 64 KB and downloads byte-for-byte; a 9 MB file is refused before anything is uploaded
-- [ ] **Deployment** to Vercel and a hosted Supabase project: needs the owner's approval, accounts and secrets
+- [x] **Test deployment** (Dec 17 2026, owner-approved): `https://atrium-two-eta.vercel.app` on Vercel, hosted Supabase project `txbdaxwvlcayirptdxsj` with the 17 migrations, the fictional Harborline organization (counts match the seed) and its seven demo people locked (README, "Demo on a hosted project"). Checked online: `/api/health` 200 with Supabase ok; signed-out visit redirects to `/login`; CSP, HSTS and `X-Frame-Options: DENY` present; sign-in page renders with no browser errors. **Not yet checked online:** signing in, property-manager scoping, and a statement upload and delete (need the owner's own sign-in)
+- [ ] **Production deployment:** paid plans if used commercially (Vercel Hobby is non-commercial; Supabase Free pauses after a week idle and has no daily backups), real email sender (SMTP), Vercel connected to GitHub for automatic deploys, real accounts and data
 - [ ] **Live Claude API run** (from Phase 3)
 
 ## Later
@@ -110,7 +111,8 @@
 - **Upload size** is limited to 8 MB, and spreadsheets to about 350,000 characters of text; longer files are flagged as truncated and cannot be approved.
 - **Quarterly and annual actuals post to the ledger only with a complete monthly breakdown**; otherwise they are kept with the statement for comparison.
 - **Accessibility** is checked automatically (axe-core) and by keyboard on the main flows; no screen-reader session with real assistive technology has been done.
-- **Not tested:** Safari and Firefox (tests run in Edge/Chromium), and a hosted Supabase project.
+- **Not tested:** Safari and Firefox (tests run in Edge/Chromium). The end-to-end tests run against local Supabase only; the hosted test deployment has had the smoke checks listed under Phase 4.
+- **Password-reset emails online** use Supabase's built-in sender, which is rate-limited (a few emails an hour) and meant for testing.
 - **The sample property manager role** (`mateo.alvarez`) has no `statements.analyze`, so it can review and approve uploads but not run AI commentary; asset managers, portfolio managers, analysts and owners can.
 - **Discarded uploads keep their stored file** until deleted, and an uploaded budget creates a draft version each time it is approved (approval of that draft is a separate step in Budgets).
 - **Sales per SF** requires 12 consecutive months of reported sales and is otherwise shown as not available.
