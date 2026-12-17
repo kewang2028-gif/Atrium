@@ -1,0 +1,301 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* =============================================================================
+   Design tokens
+   Brand: navy #172D40, secondary navy #29465B, background #F3F5F7,
+   white #FFFFFF, muted gold #D5A65A, neutral grays.
+   See PROJECT.md > Design system for usage rules.
+   ============================================================================= */
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-heading: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+
+  --color-navy-950: #0f1f2d;
+  --color-navy-900: #172d40;
+  --color-navy-800: #1f3a52;
+  --color-navy-700: #29465b;
+  --color-navy-600: #3b5a72;
+  --color-navy-500: #56748b;
+  --color-navy-300: #9fb2c2;
+  --color-navy-100: #dfe6ec;
+  --color-navy-50: #eef2f5;
+  --color-gold-700: #8a6020; /* text on gold-100 / white: 4.8:1 and 5.6:1 (WCAG AA) */
+  --color-gold-600: #b7802a;
+  --color-gold-500: #d5a65a;
+  --color-gold-300: #e8cb97;
+  --color-gold-100: #f7eddc;
+  --color-canvas: #f3f5f7;
+
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-context: var(--series-context);
+
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --background: #f3f5f7;
+  --foreground: #14222f;
+  --card: #ffffff;
+  --card-foreground: #14222f;
+  --popover: #ffffff;
+  --popover-foreground: #14222f;
+  --primary: #172d40;
+  --primary-foreground: #ffffff;
+  --secondary: #e9edf1;
+  --secondary-foreground: #172d40;
+  --muted: #eef1f4;
+  --muted-foreground: #5c6b79;
+  --accent: #eef2f5;
+  --accent-foreground: #172d40;
+  --destructive: #b4413a;
+  --border: #dde3e9;
+  --input: #d3dae1;
+  --ring: #56748b;
+  --radius: 0.625rem;
+
+  /* Status: reserved, always paired with an icon or label */
+  --success: #2f7a55;
+  --success-soft: #e6f2ec;
+  --warning: #96591a; /* 5.0:1 on --warning-soft, 5.6:1 on white (WCAG AA for small text) */
+  --warning-soft: #fbf0df;
+  --danger: #b4413a;
+  --danger-soft: #f9e7e5;
+  --info: #2a5f9e;
+  --info-soft: #e7eff8;
+
+  /* Categorical chart series (validated: lightness band, chroma floor,
+     CVD separation, contrast vs #FFFFFF). Order is fixed, never cycled. */
+  --series-1: #2a5f9e;
+  --series-2: #b7802a;
+  --series-3: #7457a8;
+  --series-context: #a3afbb;
+
+  --chart-1: var(--series-1);
+  --chart-2: var(--series-2);
+  --chart-3: var(--series-3);
+  --chart-4: #56748b;
+  --chart-5: #a3afbb;
+
+  --sidebar: #172d40;
+  --sidebar-foreground: #e6ecf1;
+  --sidebar-primary: #d5a65a;
+  --sidebar-primary-foreground: #172d40;
+  --sidebar-accent: rgb(255 255 255 / 0.08);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgb(255 255 255 / 0.1);
+  --sidebar-ring: #d5a65a;
+
+  /* Liquid Glass material */
+  --glass-light-bg: rgb(255 255 255 / 0.68);
+  --glass-light-border: rgb(255 255 255 / 0.75);
+  --glass-light-edge: rgb(23 45 64 / 0.08);
+  --glass-dark-bg: rgb(23 45 64 / 0.9);
+  --glass-dark-border: rgb(255 255 255 / 0.1);
+  --glass-blur: 18px;
+  --glass-shadow:
+    0 1px 0 0 rgb(255 255 255 / 0.65) inset,
+    0 1px 2px 0 rgb(23 45 64 / 0.05),
+    0 10px 30px -14px rgb(23 45 64 / 0.22);
+  --surface-shadow: 0 1px 2px 0 rgb(23 45 64 / 0.05), 0 1px 1px 0 rgb(23 45 64 / 0.03);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "cv11", "ss01";
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* =============================================================================
+   Canvas: a faint tint gives the glass layers something to refract. Kept very
+   low contrast so data surfaces stay neutral.
+   ============================================================================= */
+.app-canvas {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(1200px 600px at 100% -10%, rgb(41 70 91 / 0.07), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgb(213 166 90 / 0.06), transparent 60%);
+  background-attachment: fixed;
+}
+
+/* =============================================================================
+   Liquid Glass utilities. Use ONLY for navigation layers, floating menus,
+   dropdowns, modals, contextual toolbars and search/filter controls.
+   Financial tables, statements and dashboards use `.surface`.
+   ============================================================================= */
+@utility glass {
+  background-color: var(--glass-light-bg);
+  border: 1px solid var(--glass-light-border);
+  box-shadow: var(--glass-shadow), 0 0 0 1px var(--glass-light-edge);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(170%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(170%);
+}
+
+@utility glass-dark {
+  background-color: var(--glass-dark-bg);
+  border: 1px solid var(--glass-dark-border);
+  box-shadow:
+    0 1px 0 0 rgb(255 255 255 / 0.08) inset,
+    0 18px 40px -20px rgb(15 31 45 / 0.55);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(24px) saturate(150%);
+}
+
+@utility surface {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--surface-shadow);
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* Overlays from shadcn/ui: give floating layers the glass material in one
+   place. Unlayered rules win over Tailwind's layered utilities. */
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"],
+[data-slot="popover-content"],
+[data-slot="select-content"],
+[data-slot="dialog-content"],
+[data-slot="tooltip-content"] {
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(170%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(170%);
+}
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"],
+[data-slot="popover-content"],
+[data-slot="select-content"],
+[data-slot="dialog-content"] {
+  background-color: rgb(255 255 255 / 0.82);
+  border: 1px solid var(--glass-light-border);
+  box-shadow: var(--glass-shadow), 0 0 0 1px var(--glass-light-edge);
+}
+[data-slot="dialog-content"] [data-slot="command"],
+[data-slot="popover-content"] [data-slot="command"] {
+  background-color: transparent;
+}
+[data-slot="dialog-overlay"],
+[data-slot="sheet-overlay"] {
+  background-color: rgb(15 31 45 / 0.28);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+/* Graceful fallbacks: solid surfaces when blur is unavailable or the user
+   prefers reduced transparency. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass,
+  [data-slot="dropdown-menu-content"],
+  [data-slot="popover-content"],
+  [data-slot="select-content"],
+  [data-slot="dialog-content"] {
+    background-color: #ffffff;
+  }
+  .glass-dark {
+    background-color: #172d40;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  [data-slot="dropdown-menu-content"],
+  [data-slot="popover-content"],
+  [data-slot="select-content"],
+  [data-slot="dialog-content"] {
+    background-color: #ffffff;
+    backdrop-filter: none;
+  }
+  .glass-dark {
+    background-color: #172d40;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Recharts: keep focus outlines off the SVG wrapper, axis text tabular. */
+.recharts-wrapper:focus,
+.recharts-surface:focus {
+  outline: none;
+}
+.recharts-cartesian-axis-tick-value {
+  font-variant-numeric: tabular-nums;
+}
