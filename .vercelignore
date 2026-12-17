@@ -1,0 +1,15 @@
+# Never upload local secrets or local state to Vercel (CLI deployments).
+.env*
+!.env.example
+.vercel
+node_modules
+.next
+e2e/.auth
+test-results
+playwright-report
+blob-report
+backups
+supabase/.temp
+supabase/.branches
+*.tsbuildinfo
+coverage
