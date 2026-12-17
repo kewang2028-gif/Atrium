@@ -66,3 +66,21 @@ enable_confirmations = false
 secure_password_change = true
 max_frequency = "60s"
 otp_expiry = 3600
+
+# -----------------------------------------------------------------------------
+# Hosted project (applied by `npx supabase config push` when linked to it).
+# Only the values that differ from local development are overridden here.
+# -----------------------------------------------------------------------------
+[remotes.production]
+project_id = "txbdaxwvlcayirptdxsj"
+
+[remotes.production.auth]
+site_url = "https://atrium-two-eta.vercel.app"
+additional_redirect_urls = ["https://atrium-two-eta.vercel.app/auth/callback"]
+
+[remotes.production.auth.email]
+enable_confirmations = true
+
+[remotes.production.storage]
+# The Free plan's maximum; statements are limited to 8 MB by the app.
+file_size_limit = "50MiB"
